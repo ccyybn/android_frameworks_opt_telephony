@@ -2848,11 +2848,21 @@ public class SubscriptionManagerService extends ISub.Stub {
                         + subId);
             }
 
-            if (getNameSourcePriority(subInfo.getDisplayNameSource())
-                    > getNameSourcePriority(nameSource)
-                    || (getNameSourcePriority(subInfo.getDisplayNameSource())
-                    == getNameSourcePriority(nameSource))
-                    && (TextUtils.equals(displayName, subInfo.getDisplayName()))) {
+            // Clearing the name in Settings (an empty string with the user input source) has to
+            // restore the default name instead of freezing the SIM operator name as a name the
+            // user picked, which could never be cleared again because the user input source has
+            // the highest priority. Treat it as "no custom name": store the value with the
+            // source it actually comes from, so carrier and SIM updates can take over again.
+            final boolean resetUserDefinedName =
+                    TextUtils.isEmpty(displayName)
+                            && nameSource == SubscriptionManager.NAME_SOURCE_USER_INPUT;
+
+            if (!resetUserDefinedName
+                    && (getNameSourcePriority(subInfo.getDisplayNameSource())
+                                    > getNameSourcePriority(nameSource)
+                            || (getNameSourcePriority(subInfo.getDisplayNameSource())
+                                            == getNameSourcePriority(nameSource))
+                                    && (TextUtils.equals(displayName, subInfo.getDisplayName())))) {
                 log("No need to update the display name. nameSource="
                         + SubscriptionManager.displayNameSourceToString(nameSource)
                         + ", existing name=" + subInfo.getDisplayName() + ", source="
@@ -2878,11 +2888,17 @@ public class SubscriptionManagerService extends ISub.Stub {
                 nameToSet = displayName;
             }
 
+            final int nameSourceToSet =
+                    resetUserDefinedName
+                            ? SubscriptionManager.NAME_SOURCE_SIM_SPN
+                            : nameSource;
+
             logl("setDisplayNameUsingSrc: subId=" + subId + ", name=" + nameToSet
-                    + ", nameSource=" + SubscriptionManager.displayNameSourceToString(nameSource)
+                    + ", nameSource="
+                    + SubscriptionManager.displayNameSourceToString(nameSourceToSet)
                     + ", calling package=" + callingPackage);
             mSubscriptionDatabaseManager.setDisplayName(subId, nameToSet);
-            mSubscriptionDatabaseManager.setDisplayNameSource(subId, nameSource);
+            mSubscriptionDatabaseManager.setDisplayNameSource(subId, nameSourceToSet);
 
             // Update the nickname on the eUICC chip if it's an embedded subscription.
             SubscriptionInfo sub = getSubscriptionInfo(subId);
